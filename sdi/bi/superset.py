@@ -126,7 +126,7 @@ DATASETS = {
                  M("unfulfilled_packs", "SUM(unfulfilled_packs)", NUM, "Unfulfilled (packs)"),
                  M("emergency_packs", "SUM(emergency_packs)", NUM, "Emergency (packs)")]),
     "bi_recent_sales": dict(dttm="sale_date", desc="Newest 1,000 sales transactions (shows streamed refresh rows)", metrics=[]),
-    "bi_refresh_history": dict(dttm="published_at", desc="One row per BI publish (refresh log)",
+    "bi_refresh_history": dict(dttm="published_at", desc="One row per data refresh (latest BI publish of each refresh tag)",
         metrics=[M("latest_sales_rows", "MAX(fact_sales_rows)", NUM, "Sales transactions in warehouse"),
                  M("publishes", "COUNT(*)", NUM, "BI publishes")]),
     "bi_kpi_history": dict(dttm=None, desc="Headline KPIs snapshotted after every refresh (latest per refresh tag)",
@@ -361,9 +361,9 @@ DASHBOARDS = [
              [(raw_table("Latest transactions (streamed refresh rows appear here)", "bi_recent_sales",
                          ["sales_timestamp_utc", "generic_name", "channel_group", "census_region", "quantity_sold_packs",
                           "net_sales_usd", "ingest_mode", "refresh_tag"], "sales_timestamp_utc", limit=12), 12, 55)],
-             [(raw_table("Refresh log (every BI publish)", "bi_refresh_history",
+             [(raw_table("Refresh log (one row per data refresh)", "bi_refresh_history",
                          ["refresh_tag", "published_at", "data_as_of", "latest_demand_month", "fact_sales_rows",
-                          "fact_hospital_rows", "medicines", "rows_published", "publish_seconds"], "published_at", limit=20), 12, 45)],
+                          "fact_hospital_rows", "medicines", "rows_published", "publishes"], "published_at", limit=20), 12, 45)],
          ]),
 ]
 

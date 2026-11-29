@@ -12,6 +12,7 @@ tool reading the .duckdb file directly would collide with the pipeline. Instead,
 Medallion view of the platform: bronze = landing Excel / stream events, silver = Postgres staging, gold = DuckDB mart
 (+ Parquet), serving = Postgres sdi_bi (BI).
 """
+import logging
 import os
 import time
 import datetime as dt
@@ -21,6 +22,8 @@ import duckdb
 
 from ..config import DUCKDB_PATH, WORK_DIR
 from ..db import pg_conn, pg_query, mart_lock
+
+log = logging.getLogger(__name__)
 
 BI_SCHEMA = "sdi_bi"
 BI_READER = os.getenv("SDI_BI_READER_USER", "bi_reader")
@@ -261,8 +264,21 @@ def publish(run_id: str = None, refresh_tag: str = None) -> dict:
             f = stage / f"{name}.csv"
             con.execute(f"COPY ({sql}) TO '{f}' (HEADER, DELIMITER ',', NULLSTR '\\N')")
             specs[name] = (specs[name], f, time.perf_counter() - t0)
-        tag = refresh_tag or con.execute(
-            "SELECT refresh_tag FROM fact_sales WHERE refresh_tag IS NOT NULL ORDER BY etl_loaded_at DESC LIMIT 1").fetchone()[0]
+        # The tag is the newest refresh present in EITHER fact (BASE < R1 < R2 ...). It is derived from the data, never
+        # from the trigger: BI refreshes also start from the watcher / transform chain / schedule without a tag, and
+        # mid-refresh the hospital facts of R1 can already be loaded while R1's sales are still streaming in.
+        data_tag = con.execute("""
+            SELECT refresh_tag FROM (SELECT refresh_tag FROM fact_sales UNION
+                                     SELECT refresh_tag FROM fact_hospital_demand) t
+            WHERE refresh_tag IS NOT NULL
+            ORDER BY CASE WHEN refresh_tag = 'BASE' THEN 0
+                          ELSE coalesce(TRY_CAST(regexp_extract(refresh_tag, '[0-9]+') AS INTEGER), 0) END DESC,
+                     refresh_tag DESC
+            LIMIT 1""").fetchone()[0]
+        if refresh_tag and refresh_tag != data_tag:
+            log.warning("trigger said refresh_tag=%s but the mart's newest data is %s - using %s",
+                        refresh_tag, data_tag, data_tag)
+        tag = data_tag
         as_of = con.execute("SELECT max(d.full_date) FROM fact_sales f JOIN dim_date d ON d.date_key = f.sale_date_key").fetchone()[0]
         dem = con.execute("SELECT max(d.full_date) FROM fact_hospital_demand f JOIN dim_date d "
                           "ON d.date_key = f.demand_month_key").fetchone()[0]
@@ -288,10 +304,15 @@ def publish(run_id: str = None, refresh_tag: str = None) -> dict:
                         (run_id, name, n, round(extract_s + time.perf_counter() - t0, 3)))
             os.remove(f)
         # views over ops (they live in the serving schema so Superset sees one schema)
+        # one row per data refresh: the LATEST publish of each refresh tag (a refresh publishes several times while
+        # its batch and stream loads land; ops.bi_refresh_log keeps every publish)
         cur.execute(f"""CREATE VIEW {new}.bi_refresh_history AS
                         SELECT refresh_id, published_at, refresh_tag, data_as_of, latest_demand_month, fact_sales_rows,
-                               fact_hospital_rows, medicines, rows_published, publish_seconds
-                        FROM ops.bi_refresh_log""")
+                               fact_hospital_rows, medicines, rows_published, publish_seconds, publishes
+                        FROM (SELECT *, count(*) OVER (PARTITION BY refresh_tag) AS publishes,
+                                     row_number() OVER (PARTITION BY refresh_tag ORDER BY published_at DESC) AS rn
+                              FROM ops.bi_refresh_log) t
+                        WHERE rn = 1""")
         cur.execute(f"""CREATE VIEW {new}.bi_kpi_history AS
                         SELECT DISTINCT ON (refresh_tag, kpi_name) refresh_tag, dashboard, kpi_order, kpi_name, kpi_value,
                                unit, snapshot_ts
