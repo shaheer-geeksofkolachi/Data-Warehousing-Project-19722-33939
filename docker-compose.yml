@@ -22,7 +22,9 @@ x-sdi-volumes: &sdi-volumes
   - ./dags:/opt/sdi/dags
   - ./scripts:/opt/sdi/scripts
   - ./data:/opt/sdi/data
-  - ./docs:/opt/sdi/docs          # build_sdi_excel.py / build_reports.py read group_members.csv + figures, write docs
+  - ./Project.Phase.1:/opt/sdi/Project.Phase.1        # Milestone 1 deliverables (built by scripts/build_*.py)
+  - ./Project.Phase.1.BI:/opt/sdi/Project.Phase.1.BI  # Milestone 2 (BI) deliverables
+  - ./group_members.csv:/opt/sdi/group_members.csv:ro
 
 services:
   postgres:

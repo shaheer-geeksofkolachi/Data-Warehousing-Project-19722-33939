@@ -1,4 +1,4 @@
-"""Builds documentation figures into docs/figures/: architecture, star schema, DAG flow, and preview renders of the
+"""Builds documentation figures into Project.Phase.1/figures/: architecture, star schema, DAG flow, and preview renders of the
 4 Grafana DE dashboards (drawn with matplotlib from the SAME SQL the Grafana panels use, for the written report)."""
 import sys
 import json
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from sdi.config import PG_DSN
 
-FIG = ROOT / "docs" / "figures"
+FIG = ROOT / "Project.Phase.1" / "figures"
 FIG.mkdir(parents=True, exist_ok=True)
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
 C = {"src": "#E8EEF7", "ing": "#DCEFE3", "stg": "#FDF0DC", "mart": "#E9E3F5", "q": "#FBE3E3", "ops": "#EEEEEE",

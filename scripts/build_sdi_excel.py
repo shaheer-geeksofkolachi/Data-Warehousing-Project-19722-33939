@@ -1,4 +1,4 @@
-"""Builds docs/SDI.Excel.xlsx - the complete Phase-1 SDI design & evidence workbook - from the LIVE pipeline state
+"""Builds Project.Phase.1/SDI.Excel.xlsx - the complete Phase-1 SDI design & evidence workbook - from the LIVE pipeline state
 (Postgres staging + ops metrics, DuckDB mart, source files, and the code's own registries).
 Run after a full BASE + R1 + R2 cycle:   python scripts/build_sdi_excel.py"""
 import sys
@@ -24,8 +24,8 @@ from sdi.query.catalog import QUERIES, ADHOC
 from sdi.warehouse.transform import MEDICINE_T1, MEDICINE_T2, HOSPITAL_T2, AGGREGATES_SQL
 from sdi.generator.oversample import SCENARIOS, DIRTY_RATE, YOY_GROWTH
 
-OUT = ROOT / "docs" / "SDI.Excel.xlsx"
-FIG = ROOT / "docs" / "figures"
+OUT = ROOT / "Project.Phase.1" / "SDI.Excel.xlsx"
+FIG = ROOT / "Project.Phase.1" / "figures"
 FONT = "Arial"
 NAVY, BLUE, LIGHT, GREY, YELLOW = "1F3864", "2F5597", "DDEBF7", "F2F2F2", "FFF2CC"
 thin = Side(style="thin", color="BFBFBF")
@@ -216,7 +216,7 @@ r = kv(ws, r, [
     ("Pipeline runs captured", "BASE (provided 2023-2025 history) + R1 (Jan-2026) + R2 (Feb-2026) - every number in this workbook "
                                "comes from those three real runs"),
 ])
-_gcsv = ROOT / "docs" / "group_members.csv"
+_gcsv = ROOT / "group_members.csv"
 _g = pd.read_csv(_gcsv, dtype=str).fillna("") if _gcsv.exists() else pd.DataFrame(columns=["name"])
 _g = _g[_g.get("name", pd.Series(dtype=str)).str.strip() != ""] if len(_g) else _g
 r = section(ws, r, "Group members" if len(_g) else "Group members (fill in)")
@@ -229,7 +229,7 @@ if len(_g) == 0:
     for rr in range(start + 1, start + 5):
         for cc in range(2, 4):
             ws.cell(row=rr, column=cc).fill = PatternFill("solid", fgColor=YELLOW)
-    note(ws, r - 1, "Yellow cells = to be filled in by the group (or fill docs/group_members.csv and rebuild).", width_cols=3)
+    note(ws, r - 1, "Yellow cells = to be filled in by the group (or fill group_members.csv and rebuild).", width_cols=3)
 r += 1
 r = section(ws, r, "Headline numbers (from the live pipeline)")
 fs_rows = duck.execute("SELECT count(*), round(sum(net_sales_usd),2) FROM fact_sales").fetchone()

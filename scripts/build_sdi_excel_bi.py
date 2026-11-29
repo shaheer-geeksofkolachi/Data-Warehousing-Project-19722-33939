@@ -1,4 +1,4 @@
-"""Builds docs/SDI.Excel.BI.xlsx - the complete SDI BI-layer workbook - from the live state
+"""Builds Project.Phase.1.BI/SDI.Excel.BI.xlsx - the complete SDI BI-layer workbook - from the live state
 (Postgres sdi_bi serving schema + ops logs, DuckDB mart, Superset API, dashboards-as-code spec, screenshots).
 Run after a full BASE + R1 + R2 cycle (with sdi_06_bi_refresh) and the per-refresh screenshots:
     python scripts/build_sdi_excel_bi.py"""
@@ -24,9 +24,9 @@ from sdi.config import PG_DSN, DUCKDB_PATH
 from sdi.bi.publish import BI_TABLES, STAR_TABLES, KPIS
 from sdi.bi import superset as ss
 
-OUT = ROOT / "docs" / "SDI.Excel.BI.xlsx"
-SHOTS = ROOT / "docs" / "bi_screenshots"
-FIG = ROOT / "docs" / "figures"
+OUT = ROOT / "Project.Phase.1.BI" / "SDI.Excel.BI.xlsx"
+SHOTS = ROOT / "Project.Phase.1.BI" / "screenshots"
+FIG = ROOT / "Project.Phase.1.BI" / "figures"
 FONT = "Arial"
 NAVY, BLUE, LIGHT, YELLOW, GREEN = "1F3864", "2F5597", "DDEBF7", "FFF2CC", "E2EFDA"
 thin = Side(style="thin", color="BFBFBF")
@@ -178,7 +178,7 @@ latest = refresh_log.iloc[-1]
 ws = sheet("00_Cover", "SDI.Excel.BI — Business Intelligence layer of the Sales & Demand Intelligence (SDI) mart",
            "Phase 1 · Milestone 2 (complete pipeline with BI and refreshing) · Data Analytics & Warehousing, Fall 2026")
 r = 4
-gm_file = ROOT / "docs" / "group_members.csv"
+gm_file = ROOT / "group_members.csv"
 gm = pd.read_csv(gm_file, dtype=str).fillna("") if gm_file.exists() else pd.DataFrame(columns=["name", "student_id"])
 gm = gm[gm["name"].str.strip() != ""] if len(gm) else gm
 r = section(ws, r, "Group members")

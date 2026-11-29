@@ -1,11 +1,19 @@
-# Pharma SDI — Phase 1: Sales & Demand Intelligence Data Mart
+# Data Warehousing Project — Pharmaceutical Cold Supply Chain
 
-Automated DWH + BI pipeline for a pharmaceutical cold supply chain, orchestrated by **Apache Airflow 3**.
-Phase 1 (Milestone 1) is implemented **up to the query layer**: oversampling → batch + streaming ingestion
-(API + file-watcher) → PostgreSQL staging (ODS) → DuckDB star schema (fact constellation) → optimised query layer,
-observed through **4 Grafana data-engineering dashboards** (+ an overview).
-**Milestone 2 adds the BI layer:** a Postgres serving schema (`sdi_bi`) refreshed by Airflow and **4 Apache Superset
-dashboards** (http://localhost:8088, admin/admin) that update automatically after every data refresh.
+Automated DWH + BI pipeline orchestrated by **Apache Airflow 3**, built in phases. Each phase delivers one data mart;
+all marts share one pipeline and conformed dimensions so they can later be combined into an enterprise fact constellation.
+
+## Assignments
+
+| Assignment | Scope | Deliverables folder | Status |
+|---|---|---|---|
+| **Project.Phase.1** | Phase 1, Milestone 1 — Sales & Demand Intelligence (SDI) mart up to the **query layer** | [`Project.Phase.1/`](Project.Phase.1/) | Submitted |
+| **Project.Phase.1.BI** | Phase 1, Milestone 2 — SDI **BI layer** with automated refresh | [`Project.Phase.1.BI/`](Project.Phase.1.BI/) | Submitted |
+| Phase 2 | Inventory, Expiry & Replenishment mart | — | Upcoming |
+| Phase 3 | Traceability & Cold Chain Performance mart | — | Upcoming |
+
+Each deliverables folder has its own README listing every required item (report, Excel file, demo video link,
+screenshots). The code is shared and lives at the repository root (see *Repository layout*).
 
 ## Group members
 
@@ -30,65 +38,9 @@ The SDI mart unifies the three demand streams on conformed dimensions (medicine,
 growth, medicine velocity incl. cold-chain items, unified demand by region, promotions, e-commerce fulfilment, SCD2
 price-change impact).
 
-## Submission items → where they are
-
-| Requirement | Location |
-|---|---|
-| 1. Phase.1.Report (PDF, ≤ 5 pages) | `docs/Phase.1.Report.pdf` |
-| 2. SDI.Excel (complete) | `docs/SDI.Excel.xlsx` (26 sheets) |
-| 3. Demo video (≤ 5 min) | [Google Drive folder](https://drive.google.com/drive/folders/1264p06CBMcvZOJBQY-h6htO9d8-MXxNf?usp=sharing) — script below |
-| 4. All code (Airflow etc.) | `dags/`, `sdi/`, `sql/`, `scripts/`, `grafana/`, `docker-compose.yml` |
-| 5. Group member information | table above + `SDI.Excel` sheet `00_Cover` |
-| Oversampling report (1–2 pages, 2 %) | `docs/Oversampling.Report.pdf` |
-
-## Milestone 2 — BI layer (submission items)
-
-| Requirement | Location |
-|---|---|
-| 1. Phase.1.BI.Report (PDF, ≤ 5 pages) | `docs/Phase.1.BI.Report.pdf` (5 pages) |
-| 2. SDI.Excel.BI (complete) | `docs/SDI.Excel.BI.xlsx` (23 sheets, 342 live formulas, 0 errors) |
-| 3. Demo video (≤ 5 min, ≥ 2 refreshes) | _add link_ — script below |
-| 4. All code | `sdi/bi/`, `dags/sdi_06_bi_refresh.py`, `bi/superset/`, `docker/Dockerfile.superset`, `scripts/*bi*` |
-| 5. Group member information | table above + `SDI.Excel.BI` sheet `00_Cover` |
-| Refresh evidence | `docs/bi_screenshots/{BASE,R1,R2}/` + `SDI.Excel.BI` sheets `08`, `09`, `15–17` |
-
-**Dashboards** (all share a refresh-status banner, filter bar, cross-filtering, drill-to-detail, 30 s auto-refresh):
-
-| Dashboard | Answers |
-|---|---|
-| BI-1 Hospital Forecast vs Actual & Unfulfilled Demand | forecast bias / WAPE, request→receipt funnel, hotspot hospitals × classes |
-| BI-2 Channel Revenue Split & Gross Margin | Retail vs Hospital pharmacy vs E-commerce revenue, margin, promotions, returns |
-| BI-3 Fast vs Slow-moving Medicines (Cold Chain) | top-10 fast/slow by velocity, therapeutic-class treemap, cold-chain value |
-| BI-4 Unified Demand & Refresh Tracker | total demand incl. hospital wards, demand vs supply, KPIs per refresh |
-
-**How the refresh works:** `sdi_03_transform` (and `sdi_99_refresh_cycle` as its last step) triggers
-`sdi_06_bi_refresh`: `publish_bi_mart` (DuckDB gold → `sdi_bi_new` → atomic swap, read-only `bi_reader`) →
-`snapshot_bi_kpis` (21 KPIs → `ops.bi_kpi_snapshot`) → `wait_for_superset` → `sync_superset` (dashboards as code,
-`python -m sdi.bi.superset provision`) → `warm_bi_dashboards` (every chart fetched and timed → `ops.query_log`, shown in
-the Grafana query dashboard).
-
-**Our run:** BASE (data to 2025-12-31, 500,000 sales) → R1 (2026-01-31, 511,221) → R2 (2026-02-28, 522,478; 65
-medicines). Supply gap 456,015 → 469,664 → 482,853 packs; 47 charts render with 0 errors after each refresh,
-average Superset chart fetch ≈ 80 ms; BI ↔ mart ↔ staging reconciliation 7/7 PASS.
-
-Rebuild the BI deliverables after a run: `python scripts/make_bi_figures.py && python scripts/build_sdi_excel_bi.py &&
-python <xlsx-skill>/recalc.py docs/SDI.Excel.BI.xlsx && python scripts/screenshot_bi.py docs/bi_screenshots/<TAG> &&
-python scripts/build_bi_report.py`.
-
-### Milestone 2 demo video script (≤ 5 min, shows 2 refreshes)
-
-1. **0:00–0:30 Problem + BI architecture** — `docs/figures/bi_architecture.png`.
-2. **0:30–1:30 BASE dashboards** — Superset BI-1 → BI-4; point at the refresh banner (BASE, data as of 2025-12-31) and one story per dashboard.
-3. **1:30–2:45 Refresh 1 (R1)** — Airflow → trigger `sdi_99_refresh_cycle` with `{"refresh_tag": "R1"}`; show the graph
-   reaching `bi_refresh`, then BI-4: banner now R1 / 2026-01-31, new month on every time axis, KPI pivot gains an R1 column,
-   latest transactions show `stream / R1` rows. Optionally show `sdi_bi.bi_refresh_history` in SQL Lab (DWH refreshed).
-4. **2:45–4:00 Refresh 2 (R2)** — trigger again with R2; BI-3 now lists 65 medicines (2 new launches), BI-1 supply gap grows,
-   BI-4 pivot shows BASE → R1 → R2.
-5. **4:00–5:00 Grafana + Excel** — Grafana query dashboard "BI dashboard (Superset)" fetch times; `SDI.Excel.BI` sheet `08_Refresh_Evidence`.
-
 ## Architecture
 
-![architecture](docs/figures/architecture.png)
+![architecture](Project.Phase.1/figures/architecture.png)
 
 | Layer | Tech | Code | DAG |
 |---|---|---|---|
@@ -102,7 +54,11 @@ python scripts/build_bi_report.py`.
 | BI serving + dashboards | Postgres `sdi_bi` + Superset 4.1 | `sdi/bi/{publish,superset}.py`, `bi/superset/` | `sdi_06_bi_refresh` |
 | DE dashboards | Grafana 11 | `grafana/` (provisioned) | – |
 
-![star schema](docs/figures/star_schema.png)
+![star schema](Project.Phase.1/figures/star_schema.png)
+
+**BI layer (Project.Phase.1.BI):**
+
+![BI architecture](Project.Phase.1.BI/figures/bi_architecture.png)
 
 ## Quick start (Docker)
 
@@ -146,18 +102,23 @@ python scripts/build_grafana_dashboards.py             # regenerate dashboard JS
 python scripts/make_figures.py && python scripts/build_sdi_excel.py && python scripts/build_reports.py
 ```
 
-### Final documents (screenshots + group names)
+### Rebuilding the deliverables
 
-1. Put the group in `docs/group_members.csv` (`name,student_id`).
-2. Save Grafana screenshots over `docs/figures/dash_batch.png`, `dash_stream.png`, `dash_storage.png`, `dash_query.png`
+1. Put the group in `group_members.csv` (`name,student_id`).
+2. Save Grafana screenshots over `Project.Phase.1/figures/dash_batch.png`, `dash_stream.png`, `dash_storage.png`, `dash_query.png`
    (the report detects real screenshots, captions them as such and scales them to keep 5 pages).
 3. Rebuild inside the running stack:
    `docker compose exec airflow bash -c "cd /opt/sdi && python scripts/build_sdi_excel.py && python scripts/build_reports.py"`
    (do NOT run `make_figures.py` afterwards - it would overwrite the screenshots with preview renders).
 
+4. BI deliverables (after a BASE → R1 → R2 run, screenshots taken after each refresh with
+   `python scripts/screenshot_bi.py Project.Phase.1.BI/screenshots/<TAG>`):
+   `python scripts/make_bi_figures.py && python scripts/build_sdi_excel_bi.py && python scripts/build_bi_report.py`
+   (then recalculate the workbook formulas, e.g. open and save it in Excel / LibreOffice).
+
 `python scripts/reset_environment.py --yes` wipes staging/ops/mart for a clean demo.
 
-## Results of our run (BASE + R1 + R2)
+## Results of our run (BASE + R1 + R2) — Project.Phase.1
 
 Clean run on the Docker stack (`docker compose down -v` + reset, then `sdi_99_refresh_cycle` BASE → R1 → R2):
 every DAG run succeeded, including the watcher-triggered and scheduled ones, with no failed or retried tasks.
@@ -173,6 +134,8 @@ every DAG run succeeded, including the watcher-triggered and scheduled ones, wit
 * Query layer: Postgres staging ~291.6 ms avg → star schema ~8.2 ms → optimised star ~2.7 ms (≈ 108× faster)
 * Storage: sales take 357 MB in the Postgres row store vs 26 MB in the DuckDB columnar fact (≈ 14×)
 * SCD: 5 medicine price versions, 1 Type-1 rename, 2 new medicines, HOSP003 bed expansion (2 versions)
+* BI (Project.Phase.1.BI): 47 Superset charts render with 0 errors after every refresh (avg fetch ≈ 80 ms);
+  BI ↔ mart ↔ staging reconciliation 7/7 PASS
 
 ## Key design decisions
 
@@ -189,28 +152,18 @@ every DAG run succeeded, including the watcher-triggered and scheduled ones, wit
   kept as text; "Hospital" channel derived from pharmacy type.
 * **Grafana reads only the `ops` schema** in Postgres; dashboards are version-controlled JSON (`scripts/build_grafana_dashboards.py`).
 
-## Demo video script (≤ 5 min)
-
-1. **0:00–0:30 Problem** — one slide: the supply gap / under-forecast evidence (SDI.Excel `01_Problem_KPIs`).
-2. **0:30–1:00 Architecture** — `docs/figures/architecture.png`, Airflow DAG list (7 DAGs).
-3. **1:00–1:45 BASE state** — Grafana: Batch (sales sheet is the slow one), Storage (row vs column store), Query (~108× speed-up).
-4. **1:45–3:15 Live refresh R1** — trigger `sdi_99_refresh_cycle` (R1); show the watcher log registering files, Airflow
-   graph progressing, Streaming dashboard throughput line filling in, rejected rows appearing, Storage row counts growing.
-5. **3:15–4:15 Refresh R2** — trigger again; show SCD2 in DuckDB (`dim_medicine` versions, HOSP003), Query dashboard
-   per-refresh bars staying flat, reconciliation PASS in the Overview transform log.
-6. **4:15–5:00 Wrap-up** — what Phase 2/3 reuse (conformed dims, bus matrix sheet `07_Bus_Matrix`).
-
 ## Repository layout
 
 ```
-dags/                Airflow DAGs (one per layer + orchestrator) and shared defaults/callbacks
+Project.Phase.1/     Milestone 1 deliverables: Phase.1.Report.pdf, SDI.Excel.xlsx, Oversampling.Report.pdf, figures/
+Project.Phase.1.BI/  Milestone 2 deliverables: Phase.1.BI.Report.pdf, SDI.Excel.BI.xlsx, screenshots/{BASE,R1,R2}, figures/
+group_members.csv    group members (read by the report / Excel builders)
+dags/                Airflow DAGs (one per layer + BI refresh + orchestrator) and shared defaults/callbacks
 sdi/                 Python package: config, sources registry, generator, ingestion, warehouse, query, monitoring, bi
 bi/superset/         Superset config (mounted into the superset containers)
 sql/postgres         ops / rejects schemas + generated staging DDL
 sql/duckdb           star schema DDL (dims, facts, role-playing views)
 grafana/             provisioning (datasource, dashboard provider) + 5 dashboard JSON files
-scripts/             reset, run cycle, build dashboards / figures / SDI.Excel / reports
-docs/                Phase.1.Report.pdf, Phase.1.BI.Report.pdf, Oversampling.Report.pdf, SDI.Excel.xlsx, SDI.Excel.BI.xlsx,
-                     figures/, bi_screenshots/
+scripts/             reset, run cycle, build dashboards / figures / Excel files / reports / BI screenshots
 data/                source/ (you add), landing/, archive/, stream_queue/, generated/, mart/ (all git-ignored)
 ```

@@ -1,4 +1,4 @@
-"""Builds docs/Phase.1.BI.Report.pdf (max 5 pages) from the live BI state + per-refresh Superset screenshots."""
+"""Builds Project.Phase.1.BI/Phase.1.BI.Report.pdf (max 5 pages) from the live BI state + per-refresh Superset screenshots."""
 import sys
 from pathlib import Path
 
@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from sdi.config import PG_DSN
 
-FIG = ROOT / "docs" / "figures"
-SHOTS = ROOT / "docs" / "bi_screenshots"
+FIG = ROOT / "Project.Phase.1.BI" / "figures"
+SHOTS = ROOT / "Project.Phase.1.BI" / "screenshots"
 CROPS = FIG / "bi_crops"
 CROPS.mkdir(parents=True, exist_ok=True)
 pg = psycopg2.connect(PG_DSN)
@@ -86,7 +86,7 @@ kv = lambda n, t="R2": K.get((t, n), float("nan"))
 rl = q("SELECT refresh_tag, data_as_of, fact_sales_rows, fact_hospital_rows, medicines, rows_published, publish_seconds "
        "FROM ops.bi_refresh_log ORDER BY refresh_id")
 perf = q("SELECT count(*) n, avg(exec_ms) ms, count(*) FILTER (WHERE status<>'SUCCESS') bad FROM ops.query_log WHERE caller='bi_dashboard'").iloc[0]
-gm_file = ROOT / "docs" / "group_members.csv"
+gm_file = ROOT / "group_members.csv"
 gm = pd.read_csv(gm_file, dtype=str).fillna("") if gm_file.exists() else pd.DataFrame(columns=["name"])
 gm = gm[gm["name"].str.strip() != ""] if len(gm) else gm
 group = "; ".join(f"{r['name']} ({r.get('student_id', '')})" for _, r in gm.iterrows()) or "see README.md"
@@ -206,7 +206,7 @@ story += [P("7. Running it", H2),
             "the four dashboards are created automatically on the first refresh. Full detail, KPI dictionary, chart catalogue, "
             "refresh evidence and an interactive Excel twin of the dashboards are in <b>SDI.Excel.BI.xlsx</b>.", BODY)]
 
-doc = SimpleDocTemplate(str(ROOT / "docs" / "Phase.1.BI.Report.pdf"), pagesize=A4, leftMargin=1.5 * cm, rightMargin=1.5 * cm,
+doc = SimpleDocTemplate(str(ROOT / "Project.Phase.1.BI" / "Phase.1.BI.Report.pdf"), pagesize=A4, leftMargin=1.5 * cm, rightMargin=1.5 * cm,
                         topMargin=1.2 * cm, bottomMargin=1.5 * cm, title="Phase.1.BI.Report - SDI BI layer")
 doc.build(story, onFirstPage=footer, onLaterPages=footer)
 print("report written")

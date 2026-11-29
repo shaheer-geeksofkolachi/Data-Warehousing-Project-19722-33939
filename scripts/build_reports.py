@@ -1,4 +1,4 @@
-"""Builds docs/Phase.1.Report.pdf (max 5 pages) and docs/Oversampling.Report.pdf (1-2 pages) from the live pipeline."""
+"""Builds Project.Phase.1/Phase.1.Report.pdf (max 5 pages) and Project.Phase.1/Oversampling.Report.pdf (1-2 pages) from the live pipeline."""
 import sys
 import json
 from pathlib import Path
@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 from sdi.config import PG_DSN, DUCKDB_PATH
 from sdi.generator.oversample import DIRTY_RATE, YOY_GROWTH, SCENARIOS
 
-FIG = ROOT / "docs" / "figures"
+FIG = ROOT / "Project.Phase.1" / "figures"
 pg = psycopg2.connect(PG_DSN)
 duck = duckdb.connect(str(DUCKDB_PATH), read_only=True)
 q = lambda s: pd.read_sql(s, pg)
@@ -95,7 +95,7 @@ def footer(canvas, doc):
 
 
 # ------------------------------------------------------------------------------------------- group members
-GROUP_CSV = ROOT / "docs" / "group_members.csv"
+GROUP_CSV = ROOT / "group_members.csv"
 
 
 def group_members():
@@ -241,7 +241,7 @@ story += [P("7. Key assumptions", H2), bullets([
 story += [P("How to run: <i>docker compose up -d --build</i>, copy the provided files into <i>data/source/</i>, then trigger "
             "<i>sdi_99_refresh_cycle</i> with BASE, R1, R2 (Airflow :8080, Grafana :3000, API :8000/docs). Full details: README.md.", SMALL)]
 
-doc = SimpleDocTemplate(str(ROOT / "docs" / "Phase.1.Report.pdf"), pagesize=A4, leftMargin=1.6 * cm, rightMargin=1.6 * cm,
+doc = SimpleDocTemplate(str(ROOT / "Project.Phase.1" / "Phase.1.Report.pdf"), pagesize=A4, leftMargin=1.6 * cm, rightMargin=1.6 * cm,
                         topMargin=1.3 * cm, bottomMargin=1.6 * cm, title="Phase.1.Report - SDI Data Mart",
                         author="SDI group")
 doc.build(story, onFirstPage=footer, onLaterPages=footer)
@@ -294,7 +294,7 @@ s2 += [P("Effect on the pipeline", H2),
        P(f"After both refreshes: fact_sales grew from 500,000 to {fs[0]:,} rows (net sales ${fs[1]:,.0f}), fact_hospital_demand "
          f"from 27,216 to {fh:,} rows; dim_medicine holds 5 price versions and 2 new medicines; dim_hospital holds 2 versions of "
          "HOSP003. All injected dirty rows were rejected with reason codes, and staging = mart reconciliation passed after every refresh.")]
-doc2 = SimpleDocTemplate(str(ROOT / "docs" / "Oversampling.Report.pdf"), pagesize=A4, leftMargin=1.8 * cm, rightMargin=1.8 * cm,
+doc2 = SimpleDocTemplate(str(ROOT / "Project.Phase.1" / "Oversampling.Report.pdf"), pagesize=A4, leftMargin=1.8 * cm, rightMargin=1.8 * cm,
                          topMargin=1.4 * cm, bottomMargin=1.6 * cm, title="Oversampling Report - SDI Phase 1")
 FOOTER[0] = "Oversampling Report — SDI Phase 1 · Data Analytics & Warehousing, Fall 2026"
 doc2.build(s2, onFirstPage=footer, onLaterPages=footer)

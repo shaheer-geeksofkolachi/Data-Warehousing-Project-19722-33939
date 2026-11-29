@@ -50,4 +50,4 @@ def main(out_dir, chrome=None):
 
 if __name__ == "__main__":
     chrome = sys.argv[sys.argv.index("--chrome") + 1] if "--chrome" in sys.argv else None
-    sys.exit(1 if main(sys.argv[1] if len(sys.argv) > 1 else "docs/bi_screenshots", chrome) else 0)
+    sys.exit(1 if main(sys.argv[1] if len(sys.argv) > 1 else "Project.Phase.1.BI/screenshots", chrome) else 0)

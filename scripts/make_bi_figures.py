@@ -1,4 +1,4 @@
-"""BI-layer figures for the report/workbook: docs/figures/bi_architecture.png and docs/figures/bi_refresh_kpis.png."""
+"""BI-layer figures for the report/workbook: Project.Phase.1.BI/figures/."""
 import sys
 from pathlib import Path
 
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from sdi.config import PG_DSN
 
-FIG = ROOT / "docs" / "figures"
+FIG = ROOT / "Project.Phase.1.BI" / "figures"
 FIG.mkdir(parents=True, exist_ok=True)
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
 
