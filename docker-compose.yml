@@ -92,11 +92,9 @@ services:
       SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-sdi-phase1-bi-demo-secret-key-change-me}
     volumes:
       - ./bi/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
-    command: >
-      bash -c "superset db upgrade &&
-               (superset fab create-admin --username admin --firstname SDI --lastname Admin
-                 --email admin@sdi.local --password ${SUPERSET_ADMIN_PASSWORD:-admin} || true) &&
-               superset init"
+    # Kept on ONE line on purpose: inside a YAML ">" block, more-indented lines keep their line breaks,
+    # which split the create-admin command and silently dropped --email/--password (no admin user was created).
+    command: ["bash", "-c", "superset db upgrade && (superset fab create-admin --username admin --firstname SDI --lastname Admin --email admin@sdi.local --password ${SUPERSET_ADMIN_PASSWORD:-admin} || echo 'admin user already exists') && superset init"]
     depends_on: {sdi-init: {condition: service_completed_successfully}}
 
   superset:                       # BI layer: dashboards are created/updated by DAG sdi_06_bi_refresh (dashboards as code)
