@@ -8,7 +8,7 @@ all marts share one pipeline and conformed dimensions so they can later be combi
 | Assignment | Scope | Deliverables folder | Status |
 |---|---|---|---|
 | **Project.Phase.1** | Phase 1, Milestone 1 — Sales & Demand Intelligence (SDI) mart up to the **query layer** | [`Project.Phase.1/`](Project.Phase.1/) | Submitted |
-| **Project.Phase.1.BI** | Phase 1, Milestone 2 — SDI **BI layer** with automated refresh | [`Project.Phase.1.BI/`](Project.Phase.1.BI/) | Submitted |
+| **Project.Phase.1.BI** | Phase 1, Milestone 2 — SDI **BI layer** with automated refresh ([demo video](https://drive.google.com/drive/folders/16kw8se-JvA-J229vbjVVez8JCQS-Qvax?usp=sharing)) | [`Project.Phase.1.BI/`](Project.Phase.1.BI/) | Submitted |
 | Phase 2 | Inventory, Expiry & Replenishment mart | — | Upcoming |
 | Phase 3 | Traceability & Cold Chain Performance mart | — | Upcoming |
 

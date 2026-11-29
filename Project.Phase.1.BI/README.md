@@ -9,7 +9,7 @@ serving schema (`sdi_bi`) and keeps four Apache Superset dashboards up to date a
 |---|---|---|
 | 1 | Phase.1.BI.Report (PDF, ≤ 5 pages) | [`Phase.1.BI.Report.pdf`](Phase.1.BI.Report.pdf) (5 pages) |
 | 2 | SDI.Excel.BI (complete) | [`SDI.Excel.BI.xlsx`](SDI.Excel.BI.xlsx) (23 sheets) |
-| 3 | Demo video (≤ 5 min, data refreshed twice) | _link to be added_ |
+| 3 | Demo video (≤ 5 min, data refreshed twice) | [Google Drive](https://drive.google.com/drive/folders/16kw8se-JvA-J229vbjVVez8JCQS-Qvax?usp=sharing) |
 | 4 | All code (Airflow etc.) | repository root — BI code: `sdi/bi/`, `dags/sdi_06_bi_refresh.py`, `bi/superset/`, `docker/Dockerfile.superset` |
 | 5 | Group member information | [root README](../README.md#group-members) and `SDI.Excel.BI.xlsx` sheet `00_Cover` |
 | 6 | Refresh evidence (dashboards / DWH refreshed twice) | [`screenshots/`](screenshots/) `BASE` → `R1` → `R2`, and `SDI.Excel.BI.xlsx` sheets `08`, `09`, `15–17` |
