@@ -132,10 +132,12 @@ def init_mart():
         "dim_sales_profile": "(-1,'Unknown','Unknown','Unknown',NULL,NULL,NULL,NULL,'Unknown')",
         "dim_demand_profile": "(-1,'Unknown','Unknown',NULL,NULL,NULL)",
     }
+    # explicit column lists: conformed dims gain columns in later phases (e.g. Phase 2 adds warehouse capacity)
+    base_cols = {"dim_warehouse": "(warehouse_key, warehouse_id, warehouse_gln, warehouse_name, city, state_code, geography_key)"}
     for t, v in unknowns.items():
         key = con.execute(f"SELECT count(*) FROM {t} WHERE {con.execute(f'DESCRIBE {t}').fetchone()[0]} = -1").fetchone()[0]
         if key == 0:
-            con.execute(f"INSERT INTO {t} VALUES {v}")
+            con.execute(f"INSERT INTO {t} {base_cols.get(t, '')} VALUES {v}")
     # static rows: hospital-ward channel (conformed channel for the hospital demand fact)
     if con.execute("SELECT count(*) FROM dim_channel WHERE sales_channel='Hospital ERP'").fetchone()[0] == 0:
         con.execute("INSERT INTO dim_channel VALUES (nextval('seq_channel_key'),'Hospital ERP','Hospital Pharmacy',"
@@ -320,13 +322,13 @@ def load_dimensions(run_id: str):
     # ---- dim_warehouse (from manufacturer deliveries; ids seen only in sales get an id-only row)
     t0 = time.perf_counter()
     before = con.execute("SELECT count(*) FROM dim_warehouse").fetchone()[0]
-    con.execute(f"""INSERT INTO dim_warehouse
+    con.execute(f"""INSERT INTO dim_warehouse (warehouse_key, warehouse_id, warehouse_gln, warehouse_name, city, state_code, geography_key)
         SELECT nextval('seq_warehouse_key'), w.destination_warehouse_id, w.destination_warehouse_gln,
                w.destination_warehouse_name, w.destination_city, w.destination_state, coalesce(g.geography_key,-1)
         FROM (SELECT DISTINCT ON (destination_warehouse_id) * FROM {v_dl} ORDER BY destination_warehouse_id) w
         LEFT JOIN dim_geography g ON g.city = w.destination_city AND g.state_code = w.destination_state
         WHERE NOT EXISTS (SELECT 1 FROM dim_warehouse d WHERE d.warehouse_id = w.destination_warehouse_id)""")
-    con.execute(f"""INSERT INTO dim_warehouse
+    con.execute(f"""INSERT INTO dim_warehouse (warehouse_key, warehouse_id, warehouse_gln, warehouse_name, city, state_code, geography_key)
         SELECT nextval('seq_warehouse_key'), s.source_warehouse_id, NULL, s.source_warehouse_id, NULL, NULL, -1
         FROM (SELECT DISTINCT source_warehouse_id FROM {v_sales} WHERE source_warehouse_id IS NOT NULL) s
         WHERE NOT EXISTS (SELECT 1 FROM dim_warehouse d WHERE d.warehouse_id = s.source_warehouse_id)""")

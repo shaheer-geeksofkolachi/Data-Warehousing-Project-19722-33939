@@ -9,7 +9,7 @@ all marts share one pipeline and conformed dimensions so they can later be combi
 |---|---|---|---|
 | **Project.Phase.1** | Phase 1, Milestone 1 — Sales & Demand Intelligence (SDI) mart up to the **query layer** | [`Project.Phase.1/`](Project.Phase.1/) | Submitted |
 | **Project.Phase.1.BI** | Phase 1, Milestone 2 — SDI **BI layer** with automated refresh ([demo video](https://drive.google.com/drive/folders/16kw8se-JvA-J229vbjVVez8JCQS-Qvax?usp=sharing)) | [`Project.Phase.1.BI/`](Project.Phase.1.BI/) | Submitted |
-| Phase 2 | Inventory, Expiry & Replenishment mart | — | Upcoming |
+| **Project.Phase.2** | Phase 2 — Inventory, Expiry & Replenishment (IER) mart: DWH, data-engineering and BI dashboards | [`Project.Phase.2/`](Project.Phase.2/) | Submitted |
 | Phase 3 | Traceability & Cold Chain Performance mart | — | Upcoming |
 
 Each deliverables folder has its own README listing every required item (report, Excel file, demo video link,
@@ -76,7 +76,7 @@ docker compose up -d --build
 | Airflow UI | http://localhost:8080 (local demo: every user is admin) |
 | Grafana | http://localhost:3000 (anonymous viewer, admin/admin) → folder *SDI Phase 1 - Data Engineering* |
 | Ingestion API (Swagger) | http://localhost:8000/docs |
-| Superset (BI) | http://localhost:8088 (admin/admin) → Dashboards → *SDI · BI-1 … BI-4* (created on the first refresh) |
+| Superset (BI) | http://localhost:8088 (admin/admin) → Dashboards → *SDI · BI-1 … BI-4* (Phase 1) and *IER · INV-1 … INV-4* (Phase 2), created on the first refresh |
 | Postgres | localhost:5432 `pharma_sdi` (postgres/postgres) |
 
 Then in Airflow trigger **`sdi_99_refresh_cycle`** three times with `refresh_tag` = `BASE`, then `R1`, then `R2`
@@ -118,6 +118,22 @@ python scripts/make_figures.py && python scripts/build_sdi_excel.py && python sc
 
 `python scripts/reset_environment.py --yes` wipes staging/ops/mart for a clean demo.
 
+## Phase 2 — Inventory, Expiry & Replenishment mart (Project.Phase.2)
+
+**Problem:** regional warehouses run out of some medicines while overstocking others, and stock expires on the shelf.
+The IER mart combines the daily warehouse snapshots, production batches and plant-to-warehouse shipments. It computes
+**days of shelf life left, days of cover with a stockout-risk band, FEFO compliance (as reported by the warehouse
+system and as re-checked by the pipeline) and 30/60/90-day expiry exposure**, and refreshes them with every load.
+
+* **DWH:** periodic snapshot fact (lot × day) **partitioned by snapshot month** (DuckDB load unit, Hive-partitioned
+  Parquet, Postgres range partitions), 2 accumulating facts (production, shipments), 5 new dimensions, and the conformed
+  `dim_date` / `dim_medicine` / `dim_warehouse` shared with Phase 1.
+* **Airflow:** `inv_03_inventory_transform` (daily snapshot extraction with one dynamically-mapped task per partition),
+  `inv_04_query_layer` (4-tier benchmark incl. partition pruning), `inv_06_bi_refresh` (serving schema `inv_bi` +
+  Superset). `sdi_03_transform` triggers the inventory transform; `sdi_99_refresh_cycle` refreshes both marts.
+* **Dashboards:** Grafana **IER · 5 · Phase 2 Inventory Mart** (data engineering) and 4 Superset dashboards
+  (`IER · INV-1 … INV-4`).
+
 ## Results of our run (BASE + R1 + R2) — Project.Phase.1
 
 Clean run on the Docker stack (`docker compose down -v` + reset, then `sdi_99_refresh_cycle` BASE → R1 → R2):
@@ -157,13 +173,14 @@ every DAG run succeeded, including the watcher-triggered and scheduled ones, wit
 ```
 Project.Phase.1/     Milestone 1 deliverables: Phase.1.Report.pdf, SDI.Excel.xlsx, Oversampling.Report.pdf, figures/
 Project.Phase.1.BI/  Milestone 2 deliverables: Phase.1.BI.Report.pdf, SDI.Excel.BI.xlsx, screenshots/{BASE,R1,R2}, figures/
+Project.Phase.2/     Phase 2 deliverables: Phase.2.Report.pdf, Phase.2.DWH.Excel.xlsx, Phase.2.BI.Excel.xlsx, screenshots/, figures/
 group_members.csv    group members (read by the report / Excel builders)
 dags/                Airflow DAGs (one per layer + BI refresh + orchestrator) and shared defaults/callbacks
 sdi/                 Python package: config, sources registry, generator, ingestion, warehouse, query, monitoring, bi
 bi/superset/         Superset config (mounted into the superset containers)
 sql/postgres         ops / rejects schemas + generated staging DDL
 sql/duckdb           star schema DDL (dims, facts, role-playing views)
-grafana/             provisioning (datasource, dashboard provider) + 5 dashboard JSON files
+grafana/             provisioning (datasource, dashboard provider) + 6 dashboard JSON files (00-04 Phase 1, 05 Phase 2)
 scripts/             reset, run cycle, build dashboards / figures / Excel files / reports / BI screenshots
 data/                source/ (you add), landing/, archive/, stream_queue/, generated/, mart/ (all git-ignored)
 ```

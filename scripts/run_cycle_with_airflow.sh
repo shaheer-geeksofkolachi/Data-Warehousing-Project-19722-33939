@@ -20,7 +20,10 @@ sleep 8                                                          # give the watc
 run sdi_01_batch_ingestion
 [ "$TAG" = "BASE" ] || run sdi_02_stream_ingestion
 run sdi_03_transform
+run inv_03_inventory_transform                                 # Phase 2 mart
 run sdi_04_query_layer
+run inv_04_query_layer
 run sdi_05_storage_metrics
 run sdi_06_bi_refresh
+run inv_06_bi_refresh
 echo "cycle $TAG complete"

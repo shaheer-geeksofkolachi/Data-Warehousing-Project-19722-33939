@@ -183,9 +183,9 @@ def table(name, ds, groupby, metrics, filters=(), limit=10, order=None, extra=No
     return dict(name=name, ds=ds, viz="table", fd=fd)
 
 
-def raw_table(name, ds, cols, order_col, limit=15, filters=()):
+def raw_table(name, ds, cols, order_col, limit=15, filters=(), asc=False):
     return dict(name=name, ds=ds, viz="table", fd={
-        "query_mode": "raw", "all_columns": list(cols), "order_by_cols": [json.dumps([order_col, False])],
+        "query_mode": "raw", "all_columns": list(cols), "order_by_cols": [json.dumps([order_col, asc])],
         "row_limit": limit, "adhoc_filters": list(filters), "table_timestamp_format": "%Y-%m-%d %H:%M",
         "include_search": False, "show_cell_bars": False})
 
@@ -429,14 +429,15 @@ def _ensure_database(api):
     return db_id
 
 
-def _ensure_dataset(api, db_id, table, spec):
+def _ensure_dataset(api, db_id, table, spec, schema=None):
+    schema = schema or SCHEMA
     ds_id = None
     res = api.call("GET", "dataset/", params={"q": f"(filters:!((col:table_name,opr:eq,value:{table})),page_size:100)"})
     for r in res.get("result", []):
-        if r.get("schema") == SCHEMA and r["table_name"] == table:
+        if r.get("schema") == schema and r["table_name"] == table:
             ds_id = r["id"]
     if not ds_id:
-        ds_id = api.call("POST", "dataset/", json={"database": db_id, "schema": SCHEMA, "table_name": table})["id"]
+        ds_id = api.call("POST", "dataset/", json={"database": db_id, "schema": schema, "table_name": table})["id"]
     api.call("PUT", f"dataset/{ds_id}/refresh")
     cur = api.call("GET", f"dataset/{ds_id}")["result"]
     existing = {m["metric_name"]: m["id"] for m in cur.get("metrics", [])}
@@ -456,28 +457,30 @@ def _ensure_dataset(api, db_id, table, spec):
     return ds_id, cols
 
 
-def provision(api=None):
+def provision(api=None, datasets=None, dashboards=None, schema=None):
+    """Dashboards as code. Defaults = Phase 1 (SDI, schema sdi_bi); Phase 2 passes its own spec (sdi/bi/inv_superset.py)."""
     api = api or Superset()
+    datasets, dashboards, schema = datasets or DATASETS, dashboards or DASHBOARDS, schema or SCHEMA
     db_id = _ensure_database(api)
     ds_ids, ds_cols = {}, {}
-    for table, spec in DATASETS.items():
-        ds_ids[table], ds_cols[table] = _ensure_dataset(api, db_id, table, spec)
+    for table, spec in datasets.items():
+        ds_ids[table], ds_cols[table] = _ensure_dataset(api, db_id, table, spec, schema)
     # dashboards first (charts reference them)
     dash_ids = {}
-    for d in DASHBOARDS:
+    for d in dashboards:
         did = api.find("dashboard", "slug", d["slug"])
         if not did:
             did = api.call("POST", "dashboard/", json={"dashboard_title": d["title"], "slug": d["slug"], "published": True})["id"]
         dash_ids[d["slug"]] = did
     # charts (shared charts such as the refresh banner live on several dashboards)
     chart_dashboards = {}
-    for d in DASHBOARDS:
+    for d in dashboards:
         for row in d["rows"]:
             for item, *_ in row:
                 if item != "MARKDOWN":
                     chart_dashboards.setdefault(item["name"], set()).add(dash_ids[d["slug"]])
     chart_ids, chart_ds = {}, {}
-    for d in DASHBOARDS:
+    for d in dashboards:
         for row in d["rows"]:
             for item, *_ in row:
                 if item == "MARKDOWN" or item["name"] in chart_ids:
@@ -493,7 +496,7 @@ def provision(api=None):
                 body = {"slice_name": item["name"], "viz_type": item["viz"], "datasource_id": ds,
                         "datasource_type": "table", "params": json.dumps(fd), "query_context": json.dumps(qc),
                         "dashboards": sorted(chart_dashboards[item["name"]]),
-                        "description": f"SDI BI chart on sdi_bi.{item['ds']}"}
+                        "description": f"BI chart on {schema}.{item['ds']}"}
                 cid = api.find("chart", "slice_name", item["name"])
                 if cid:
                     api.call("PUT", f"chart/{cid}", json=body)
@@ -502,9 +505,9 @@ def provision(api=None):
                 chart_ids[item["name"]], chart_ds[item["name"]] = cid, item["ds"]
     CHART_ID_CACHE.update(chart_ids)
     # layouts + native filters
-    for d in DASHBOARDS:
+    for d in dashboards:
         pos, in_dash = _layout(d, chart_ids)
-        meta = _metadata(d, in_dash, chart_ds, ds_ids, ds_cols)
+        meta = _metadata(d, in_dash, chart_ds, ds_ids, ds_cols, datasets)
         meta["positions"] = pos
         api.call("PUT", f"dashboard/{dash_ids[d['slug']]}",
                  json={"dashboard_title": d["title"], "slug": d["slug"], "published": True,
@@ -539,13 +542,14 @@ def _layout(d, chart_ids):
     return pos, in_dash
 
 
-def _metadata(d, in_dash, chart_ds, ds_ids, ds_cols):
+def _metadata(d, in_dash, chart_ds, ds_ids, ds_cols, datasets=None):
+    datasets = datasets or DATASETS
     filters = []
     all_ids = sorted({CHART_ID_CACHE.get(n) for n in in_dash} - {None})
     for name, col, src in d["filters"]:
         fid = f"NATIVE_FILTER-{d['slug']}-{col}"
         if col == "time":
-            ok = [n for n in in_dash if DATASETS[chart_ds[n]]["dttm"] == "month_date"]
+            ok = [n for n in in_dash if datasets[chart_ds[n]]["dttm"] == "month_date"]
             f = {"id": fid, "name": name, "filterType": "filter_time", "targets": [{}], "controlValues": {},
                  "defaultDataMask": {"filterState": {"value": "No filter"}, "extraFormData": {"time_range": "No filter"},
                                      "ownState": {}}}
@@ -568,7 +572,11 @@ def _metadata(d, in_dash, chart_ds, ds_ids, ds_cols):
     return {"native_filter_configuration": filters, "refresh_frequency": REFRESH_SECONDS, "color_scheme": "supersetColors",
             "cross_filters_enabled": True, "timed_refresh_immune_slices": [], "expanded_slices": {},
             "label_colors": {"Retail pharmacy": "#1FA8C9", "Hospital pharmacy": "#454E7C", "E-commerce": "#5AC189",
-                             "Hospital ward": "#FF7F44", "Y": "#E04355", "N": "#1FA8C9"},
+                             "Hospital ward": "#FF7F44", "Y": "#E04355", "N": "#1FA8C9",
+                             "Stockout": "#B2182B", "High risk": "#E04355", "Medium risk": "#FCC700",
+                             "Healthy": "#5AC189", "Overstock": "#666666", "Expired": "#000000", "0-30 days": "#B2182B",
+                             "31-60 days": "#E04355", "61-90 days": "#FF7F44", "91-180 days": "#FCC700",
+                             ">180 days": "#5AC189"},
             "shared_label_colors": {}, "default_filters": "{}", "filter_scopes": {}, "chart_configuration": {},
             "global_chart_configuration": {"scope": {"rootPath": ["ROOT_ID"], "excluded": []}, "chartsInScope": all_ids}}
 
@@ -604,12 +612,12 @@ def refresh_datasets():
     return out
 
 
-def warm(run_id=None, refresh_tag=None, log=True):
+def warm(run_id=None, refresh_tag=None, log=True, dashboards=None, caller="bi_dashboard"):
     """Fetches every dashboard chart through Superset (force=true, i.e. live query), timed.
     Each fetch is one 'BI component fetching data' -> ops.query_log (caller='bi_dashboard', tier='bi_superset')."""
     api = Superset()
     rows, summary = [], {}
-    for d in DASHBOARDS:
+    for d in (dashboards or DASHBOARDS):
         did = api.find("dashboard", "slug", d["slug"])
         charts = api.call("GET", f"dashboard/{did}/charts")["result"]
         for c in charts:
@@ -625,7 +633,7 @@ def warm(run_id=None, refresh_tag=None, log=True):
                 err = None if ok else (json.dumps(body)[:500])
             except Exception as e:
                 ms, ok, nrows, err = (time.perf_counter() - t0) * 1000, False, 0, str(e)[:500]
-            rows.append((started, run_id, refresh_tag, "bi_dashboard", f"{d['slug'].split('-')[2].upper()}#{cid}", name,
+            rows.append((started, run_id, refresh_tag, caller, f"{d['slug'].split('-')[2].upper()}#{cid}", name,
                          d["title"], "bi_superset", "postgres", round(ms, 3), nrows, "SUCCESS" if ok else "FAILED", err))
             summary[f"{d['slug']}:{name}"] = (round(ms, 1), nrows, ok)
     if log:

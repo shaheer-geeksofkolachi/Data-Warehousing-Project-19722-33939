@@ -32,7 +32,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "## SDI Phase 1 \u2014 Pipeline overview\n**Problem:** planners cannot see true medicine demand across pharmacy POS, e-commerce and hospital ERP systems, so hospital forecasts under-shoot consumption and demand is lost between request and receipt. This pipeline unifies the three demand streams into the **Sales & Demand Intelligence (SDI) mart**. Dashboards: [Batch](/d/sdi-batch-ingestion) \u00b7 [Streaming](/d/sdi-stream-ingestion) \u00b7 [Storage](/d/sdi-storage) \u00b7 [Query layer](/d/sdi-query-layer)"
+        "content": "## SDI Phase 1 \u2014 Pipeline overview\n**Problem:** planners cannot see true medicine demand across pharmacy POS, e-commerce and hospital ERP systems, so hospital forecasts under-shoot consumption and demand is lost between request and receipt. This pipeline unifies the three demand streams into the **Sales & Demand Intelligence (SDI) mart**. Dashboards: [Batch](/d/sdi-batch-ingestion) \u00b7 [Streaming](/d/sdi-stream-ingestion) \u00b7 [Storage](/d/sdi-storage) \u00b7 [Query layer](/d/sdi-query-layer) \u00b7 [Phase 2 inventory](/d/ier-inventory-de)"
       }
     },
     {

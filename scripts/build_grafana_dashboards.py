@@ -405,7 +405,7 @@ def overview_dashboard():
               "e-commerce and hospital ERP systems, so hospital forecasts under-shoot consumption and demand is lost "
               "between request and receipt. This pipeline unifies the three demand streams into the **Sales & Demand "
               "Intelligence (SDI) mart**. Dashboards: [Batch](/d/sdi-batch-ingestion) · [Streaming](/d/sdi-stream-ingestion) · "
-              "[Storage](/d/sdi-storage) · [Query layer](/d/sdi-query-layer)", 0, 0, 24, 4)]
+              "[Storage](/d/sdi-storage) · [Query layer](/d/sdi-query-layer) · [Phase 2 inventory](/d/ier-inventory-de)", 0, 0, 24, 4)]
     y = 4
     p += [table("Refresh cycles at a glance",
                 """WITH g AS (SELECT refresh_tag, sum(rows_generated) gen, sum(dirty_rows) dirty FROM ops.generator_log GROUP BY 1),
@@ -435,10 +435,102 @@ def overview_dashboard():
                      time_from="now-7d")
 
 
+# ============================================================================================ 5. PHASE 2 - IER MART
+def inventory_dashboard():
+    _id[0] = 0
+    SRC = "('02_manufacturing_data','03_manufacturer_delivery_data','04_warehouse_data')"
+    p = [text("### Phase 2 — Inventory, Expiry & Replenishment (IER) mart: data-engineering view\n"
+              "Sources **02 manufacturing**, **03 manufacturer deliveries**, **04 warehouse snapshots** → Postgres staging "
+              "(batch ingestion, file-watcher) → `inv_03_inventory_transform` (daily snapshot extraction, **one partition "
+              "per snapshot month**, metrics, reconciliation) → `inv_04_query_layer` (4 query tiers incl. partition "
+              "pruning) → `inv_06_bi_refresh` (Postgres `inv_bi`, range-partitioned fact, Superset). "
+              "Dashboards: [Batch](/d/sdi-batch-ingestion) · [Storage](/d/sdi-storage) · [Query layer](/d/sdi-query-layer)",
+              0, 0, 24, 3)]
+    y = 3
+    p += [stat("Phase 2 rows ingested (selected refreshes)",
+               f"SELECT sum(rows_loaded) FROM ops.batch_load_log WHERE source_name IN {SRC} AND {REFRESH_FILTER}", 0, y, 4),
+          stat("Batch success rate (Phase 2 files)",
+               f"SELECT 100.0*count(*) FILTER (WHERE status='SUCCESS')/nullif(count(*),0) FROM ops.batch_load_log "
+               f"WHERE source_name IN {SRC} AND {REFRESH_FILTER}", 4, y, 4, unit="percent", decimals=1,
+               thresholds=[{"color": "red", "value": None}, {"color": "green", "value": 99}]),
+          stat("Snapshot partitions in the mart", "SELECT count(DISTINCT partition_month) FROM ops.inv_partition_log",
+               8, y, 4, color="purple"),
+          stat("Snapshot rows in the mart", "SELECT sum(rows_loaded) FROM (SELECT DISTINCT ON (partition_month) rows_loaded "
+               "FROM ops.inv_partition_log ORDER BY partition_month, loaded_at DESC) x", 12, y, 4, color="green"),
+          stat("IER reconciliation", "SELECT CASE WHEN bool_and(status='SUCCESS') THEN 'PASS' ELSE 'FAIL' END FROM "
+               f"ops.transform_log WHERE step='ier_reconcile' AND {REFRESH_FILTER}", 16, y, 4, color="green"),
+          stat("Partition pruning speed-up (Parquet)",
+               f"""SELECT avg(exec_ms) FILTER (WHERE tier='lake_parquet_full') / nullif(avg(exec_ms) FILTER
+                   (WHERE tier='lake_parquet_pruned'),0) FROM ops.query_log WHERE caller='inv_benchmark' AND {REFRESH_FILTER}""",
+               20, y, 4, unit="x", decimals=1, color="orange", desc="full Parquet scan time / partition-pruned read time")]
+    y += 4
+    p += [barchart("Batch load duration per Phase 2 source file (s)",
+                   f"""SELECT source_name || ' [' || refresh_tag || ']' AS file, round(avg(duration_s)::numeric,2) AS "seconds"
+                       FROM ops.batch_load_log WHERE source_name IN {SRC} AND {REFRESH_FILTER} GROUP BY 1 ORDER BY 2 DESC""",
+                   0, y, 8, 9, horizontal=True, unit="s"),
+          barchart("Rows processed per batch (Phase 2 sources)",
+                   f"""SELECT refresh_tag AS refresh,
+                         sum(rows_loaded) FILTER (WHERE source_name='02_manufacturing_data') AS "Manufacturing",
+                         sum(rows_loaded) FILTER (WHERE source_name='03_manufacturer_delivery_data') AS "Deliveries",
+                         sum(rows_loaded) FILTER (WHERE source_name='04_warehouse_data') AS "Warehouse snapshots"
+                       FROM ops.batch_load_log WHERE source_name IN {SRC} AND {REFRESH_FILTER} GROUP BY 1 ORDER BY 1""",
+                   8, y, 8, 9, log=True),
+          barchart("Transform step durations (inv_03, s)",
+                   f"""SELECT step, round(sum(duration_s)::numeric,2) AS "seconds" FROM ops.transform_log
+                       WHERE step LIKE 'ier_%' AND {REFRESH_FILTER} GROUP BY 1 ORDER BY 2 DESC""", 16, y, 8, 9,
+                   horizontal=True, unit="s")]
+    y += 9
+    p += [barchart("Daily snapshot extraction: rows loaded per partition (snapshot month)",
+                   """SELECT partition_month, rows_loaded AS "rows" FROM (SELECT DISTINCT ON (partition_month) partition_month,
+                      rows_loaded FROM ops.inv_partition_log ORDER BY partition_month, loaded_at DESC) x ORDER BY 1""",
+                   0, y, 16, 9, desc="One mapped Airflow task per partition; each refresh only writes its new month"),
+          table("Partition loads (latest first)",
+                """SELECT loaded_at, refresh_tag, partition_month, snapshot_days, rows_loaded, deleted_rows AS replaced,
+                          round(parquet_bytes/1048576.0, 3) AS parquet_mb, seconds FROM ops.inv_partition_log
+                   ORDER BY loaded_at DESC""", 16, y, 8, 9)]
+    y += 9
+    p += [barchart("Query execution time by tier (inventory questions, ms)",
+                   f"""SELECT query_id,
+                         round(avg(exec_ms) FILTER (WHERE tier='oltp_staging')::numeric,1) AS "Postgres staging",
+                         round(avg(exec_ms) FILTER (WHERE tier='star_schema')::numeric,1) AS "IER star schema",
+                         round(avg(exec_ms) FILTER (WHERE tier='lake_parquet_full')::numeric,1) AS "Parquet full scan",
+                         round(avg(exec_ms) FILTER (WHERE tier='lake_parquet_pruned')::numeric,1) AS "Parquet partition-pruned"
+                       FROM ops.query_log WHERE caller='inv_benchmark' AND {REFRESH_FILTER} GROUP BY 1 ORDER BY 1""",
+                   0, y, 14, 10, unit="ms"),
+          table("Inventory query catalogue (avg ms per tier)",
+                f"""SELECT query_id, max(business_question) AS question, count(*) AS executions,
+                           round(min(exec_ms)::numeric,1) AS min_ms, round(avg(exec_ms)::numeric,1) AS avg_ms,
+                           count(*) FILTER (WHERE status='FAILED') AS errors
+                    FROM ops.query_log WHERE caller='inv_benchmark' AND {REFRESH_FILTER} GROUP BY 1 ORDER BY 1""",
+                14, y, 10, 10)]
+    y += 10
+    p += [barchart("Superset (Phase 2 dashboards): average fetch time per chart (ms)",
+                   f"""SELECT left(widget_name, 55) AS widget, round(avg(exec_ms)::numeric,1) AS "avg ms"
+                       FROM ops.query_log WHERE caller='inv_dashboard' AND status='SUCCESS' AND {REFRESH_FILTER}
+                       GROUP BY widget_name ORDER BY avg(exec_ms) DESC""", 0, y, 16, 14, horizontal=True, unit="ms"),
+          stat("Phase 2 BI chart fetches", f"SELECT count(*) FROM ops.query_log WHERE caller='inv_dashboard' AND {REFRESH_FILTER}",
+               16, y, 4, 7, color="green"),
+          stat("Phase 2 BI avg fetch", f"SELECT avg(exec_ms) FROM ops.query_log WHERE caller='inv_dashboard' AND status='SUCCESS' "
+               f"AND {REFRESH_FILTER}", 20, y, 4, 7, unit="ms", decimals=0),
+          table("IER mart tables (DuckDB) — rows & size",
+                """SELECT table_name, domain AS kind, row_count, size_mb FROM ops.storage_snapshot WHERE layer='mart'
+                   AND snapshot_ts = (SELECT max(snapshot_ts) FROM ops.storage_snapshot)
+                   AND table_name IN ('fact_inventory_snapshot','fact_production_batch','fact_shipment_line',
+                     'agg_inventory_daily','dim_lot','dim_storage_zone','dim_plant','dim_carrier','dim_inventory_profile',
+                     'dim_warehouse') ORDER BY row_count DESC""", 16, y + 7, 8, 7)]
+    for q in p:
+        if q.get("title") == "IER reconciliation":
+            q["options"]["reduceOptions"]["fields"] = "/.*/"
+    d = dashboard("ier-inventory-de", "IER · 5 · Phase 2 Inventory Mart (Data Engineering)", p,
+                  "Phase 2 ingestion, partitioned snapshot loads, transform, storage and query tiers", time_from="now-7d")
+    d["tags"] = ["ier", "data-engineering", "phase2"]
+    return d
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for name, d in [("00_overview", overview_dashboard()), ("01_batch_ingestion", batch_dashboard()),
                     ("02_stream_ingestion", stream_dashboard()), ("03_storage", storage_dashboard()),
-                    ("04_query_layer", query_dashboard())]:
+                    ("04_query_layer", query_dashboard()), ("05_inventory_phase2", inventory_dashboard())]:
         (OUT / f"{name}.json").write_text(json.dumps(d, indent=2))
         print("wrote", name, len(d["panels"]), "panels")

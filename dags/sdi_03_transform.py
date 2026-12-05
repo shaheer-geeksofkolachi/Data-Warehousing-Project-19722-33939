@@ -54,9 +54,12 @@ def sdi_03_transform():
                                           wait_for_completion=False)
     trigger_bi = TriggerDagRunOperator(task_id="trigger_bi_refresh", trigger_dag_id="sdi_06_bi_refresh",
                                        wait_for_completion=False)
+    # Phase 2: the inventory mart reuses the conformed dims refreshed above (dim_medicine, dim_warehouse, dim_date)
+    trigger_inventory = TriggerDagRunOperator(task_id="trigger_inventory_transform",
+                                              trigger_dag_id="inv_03_inventory_transform", wait_for_completion=False)
 
     (init_mart() >> extract_delta() >> load_dimensions() >> load_fact_sales() >> load_fact_hospital_demand()
-     >> build_aggregates() >> reconcile_and_commit() >> [trigger_query, trigger_bi])
+     >> build_aggregates() >> reconcile_and_commit() >> [trigger_query, trigger_bi, trigger_inventory])
 
 
 sdi_03_transform()
