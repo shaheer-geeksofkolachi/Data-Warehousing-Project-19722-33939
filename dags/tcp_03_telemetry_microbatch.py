@@ -24,6 +24,26 @@ ARGS = {**DEFAULT_ARGS, "retries": 1}
      default_args=ARGS, tags=["tcp", "phase3", "streaming", "micro-batch"], max_active_runs=1, doc_md=__doc__)
 def tcp_03_telemetry_microbatch():
 
+    @task.short_circuit
+    def not_during_refresh():
+        """A scheduled tick stands aside while a load is in progress. Otherwise it can load sensor readings before
+        inv_03 has written the shipment lines, so carrier_key / medicine_key stay NULL for good (the watermark moves past
+        them). The refresh cycle (sdi_99) runs this DAG itself, manually, after the inventory transform."""
+        import psycopg2
+        from sdi.config import PG_DSN
+        ctx = get_current_context()
+        if ctx["dag_run"].run_type != "scheduled":
+            return True
+        with psycopg2.connect(PG_DSN.replace("dbname=pharma_sdi", "dbname=airflow")) as conn, conn.cursor() as cur:
+            # not sdi_01: it polls on the same 2-minute ticks (inside a refresh it is covered by sdi_99)
+            cur.execute("""SELECT dag_id FROM dag_run WHERE state IN ('running', 'queued') AND dag_id IN
+                           ('sdi_99_refresh_cycle', 'sdi_03_transform', 'inv_03_inventory_transform')""")
+            busy = sorted({r[0] for r in cur.fetchall()})
+        if busy:
+            print(f"skipping scheduled micro-batch: load in progress ({', '.join(busy)})")
+            return False
+        return True
+
     @task
     def stream_sensor_microbatch():
         from sdi.ingestion.iot_microbatch import stream_microbatch, queued_events
@@ -63,7 +83,9 @@ def tcp_03_telemetry_microbatch():
     trigger_bi = TriggerDagRunOperator(task_id="trigger_tcp_bi_refresh", trigger_dag_id="tcp_06_bi_refresh",
                                        conf=conf, wait_for_completion=False)
 
+    guard = not_during_refresh()
     stream = stream_sensor_microbatch()
+    guard >> stream
     init = init_telemetry_mart()
     delta = extract_telemetry_delta()
     dims, val, load, hourly, exc, batch, rec = (step("load_telemetry_dimensions"), step("validate_sensor_ranges"),

@@ -28,4 +28,8 @@ ENABLE_PROXY_FIX = True
 SQLLAB_CTAS_NO_LIMIT = True
 ROW_LIMIT = 50000
 SUPERSET_WEBSERVER_TIMEOUT = 120
+# Superset's default app-wide limit (50 requests/s) is too low here: the SDI, INV and TCP BI DAGs sync their charts
+# through the API in parallel (and open dashboards auto-refresh every 30 s), so sync_superset got HTTP 429.
+# Single-user local stack, so the limiter is off (login rate limiting stays on).
+RATELIMIT_ENABLED = False
 APP_NAME = "SDI BI — Sales & Demand Intelligence"
