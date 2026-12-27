@@ -9,8 +9,8 @@ all marts share one pipeline and conformed dimensions so they can later be combi
 |---|---|---|---|
 | **Project.Phase.1** | Phase 1, Milestone 1 — Sales & Demand Intelligence (SDI) mart up to the **query layer** | [`Project.Phase.1/`](Project.Phase.1/) | Submitted |
 | **Project.Phase.1.BI** | Phase 1, Milestone 2 — SDI **BI layer** with automated refresh ([demo video](https://drive.google.com/drive/folders/16kw8se-JvA-J229vbjVVez8JCQS-Qvax?usp=sharing)) | [`Project.Phase.1.BI/`](Project.Phase.1.BI/) | Submitted |
-| **Project.Phase.2** | Phase 2 — Inventory, Expiry & Replenishment (IER) mart: DWH, data-engineering and BI dashboards | [`Project.Phase.2/`](Project.Phase.2/) | Submitted |
-| **Project.Phase.3** | Phase 3 — Traceability & Cold Chain Performance (TCP) mart: IoT micro-batch streaming, dynamic range validation, hourly thermal exposure, DE and BI dashboards | [`Project.Phase.3/`](Project.Phase.3/) | Submitted |
+| **Project.Phase.2** | Phase 2 — Inventory, Expiry & Replenishment (IER) mart: DWH, data-engineering and BI dashboards ([demo video](https://drive.google.com/drive/folders/1HkG0L2jCFO_RUBg7l59u_AwpzqK71w9G?usp=sharing)) | [`Project.Phase.2/`](Project.Phase.2/) | Submitted |
+| **Project.Phase.3** | Phase 3 — Traceability & Cold Chain Performance (TCP) mart: IoT micro-batch streaming, dynamic range validation, hourly thermal exposure, DE and BI dashboards ([demo video](https://drive.google.com/drive/folders/1Vt_sju2CYLQd7vaSz39URt_zDCn9VXki?usp=sharing)) | [`Project.Phase.3/`](Project.Phase.3/) | Submitted |
 | Phase 3 | Traceability & Cold Chain Performance mart | — | Upcoming |
 
 Each deliverables folder has its own README listing every required item (report, Excel file, demo video link,

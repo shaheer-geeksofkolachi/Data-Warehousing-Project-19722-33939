@@ -14,7 +14,7 @@ thermal-exposure tables, raises excursion alerts and traces every batch end to e
 | 1 | Phase.3.Report (PDF, ≤ 5 pages): data-engineering dashboards and DWH details | [`Phase.3.Report.pdf`](Phase.3.Report.pdf) |
 | 2 | Phase.3.DWH.Excel | [`Phase.3.DWH.Excel.xlsx`](Phase.3.DWH.Excel.xlsx) |
 | 2 | Phase.3.BI.Excel | [`Phase.3.BI.Excel.xlsx`](Phase.3.BI.Excel.xlsx) |
-| 3 | Demo video (≤ 5 min) | _link to be added_ |
+| 3 | Demo video (≤ 5 min) | [Demo video (Google Drive)](https://drive.google.com/drive/folders/1Vt_sju2CYLQd7vaSz39URt_zDCn9VXki?usp=sharing) |
 | 4 | All code (Airflow etc.) | repository root (Phase 3 files listed below) |
 | 5 | Group member information | [root README](../README.md#group-members) and the cover sheet of both Excel files |
 

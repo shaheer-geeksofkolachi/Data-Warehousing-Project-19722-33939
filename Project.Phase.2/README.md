@@ -12,7 +12,7 @@
 | 1 | Phase.2.Report (PDF, ≤ 5 pages): data-engineering dashboards and DWH details | [`Phase.2.Report.pdf`](Phase.2.Report.pdf) |
 | 2 | Phase.2.DWH.Excel | [`Phase.2.DWH.Excel.xlsx`](Phase.2.DWH.Excel.xlsx) |
 | 2 | Phase.2.BI.Excel | [`Phase.2.BI.Excel.xlsx`](Phase.2.BI.Excel.xlsx) |
-| 3 | Demo video (≤ 5 min) | _link to be added_ |
+| 3 | Demo video (≤ 5 min) | [Demo video (Google Drive)](https://drive.google.com/drive/folders/1HkG0L2jCFO_RUBg7l59u_AwpzqK71w9G?usp=sharing) |
 | 4 | All code (Airflow etc.) | repository root (Phase 2 files listed below) |
 | 5 | Group member information | [root README](../README.md#group-members) and the cover sheet of both Excel files |
 
