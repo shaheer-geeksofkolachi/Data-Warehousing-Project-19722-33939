@@ -10,6 +10,7 @@ all marts share one pipeline and conformed dimensions so they can later be combi
 | **Project.Phase.1** | Phase 1, Milestone 1 — Sales & Demand Intelligence (SDI) mart up to the **query layer** | [`Project.Phase.1/`](Project.Phase.1/) | Submitted |
 | **Project.Phase.1.BI** | Phase 1, Milestone 2 — SDI **BI layer** with automated refresh ([demo video](https://drive.google.com/drive/folders/16kw8se-JvA-J229vbjVVez8JCQS-Qvax?usp=sharing)) | [`Project.Phase.1.BI/`](Project.Phase.1.BI/) | Submitted |
 | **Project.Phase.2** | Phase 2 — Inventory, Expiry & Replenishment (IER) mart: DWH, data-engineering and BI dashboards | [`Project.Phase.2/`](Project.Phase.2/) | Submitted |
+| **Project.Phase.3** | Phase 3 — Traceability & Cold Chain Performance (TCP) mart: IoT micro-batch streaming, dynamic range validation, hourly thermal exposure, DE and BI dashboards | [`Project.Phase.3/`](Project.Phase.3/) | Submitted |
 | Phase 3 | Traceability & Cold Chain Performance mart | — | Upcoming |
 
 Each deliverables folder has its own README listing every required item (report, Excel file, demo video link,
@@ -74,9 +75,9 @@ docker compose up -d --build
 | Service | URL |
 |---|---|
 | Airflow UI | http://localhost:8080 (local demo: every user is admin) |
-| Grafana | http://localhost:3000 (anonymous viewer, admin/admin) → folder *SDI Phase 1 - Data Engineering* |
+| Grafana | http://localhost:3000 (anonymous viewer, admin/admin) → folder *SDI Phase 1 - Data Engineering* (Phase 3: *TCP · 6 · Phase 3 Telemetry & Cold Chain*) |
 | Ingestion API (Swagger) | http://localhost:8000/docs |
-| Superset (BI) | http://localhost:8088 (admin/admin) → Dashboards → *SDI · BI-1 … BI-4* (Phase 1) and *IER · INV-1 … INV-4* (Phase 2), created on the first refresh |
+| Superset (BI) | http://localhost:8088 (admin/admin) → Dashboards → *SDI · BI-1 … BI-4* (Phase 1) *IER · INV-1 … INV-4* (Phase 2) and *TCP-1 … TCP-3* (Phase 3), created on the first refresh |
 | Postgres | localhost:5432 `pharma_sdi` (postgres/postgres) |
 
 Then in Airflow trigger **`sdi_99_refresh_cycle`** three times with `refresh_tag` = `BASE`, then `R1`, then `R2`
@@ -134,6 +135,27 @@ system and as re-checked by the pipeline) and 30/60/90-day expiry exposure**, an
 * **Dashboards:** Grafana **IER · 5 · Phase 2 Inventory Mart** (data engineering) and 4 Superset dashboards
   (`IER · INV-1 … INV-4`).
 
+## Phase 3 — Traceability & Cold Chain Performance mart (Project.Phase.3)
+
+**Problem:** every batch of medicine must stay inside its allowed temperature range from release to dispensing, and
+regulators expect proof. The TCP mart joins the IoT sensor logs (warehouse cold rooms and in-transit loggers), shipments
+and warehouse lots, judges every reading against **the medicine's own limits** (not the logger's setting), and
+traces each batch to a release decision.
+
+* **Streaming:** the generator queues new sensor events; `tcp_03_telemetry_microbatch` runs **every 2 minutes**, streams
+  them through the ingestion API in micro-batches of 250 and transforms only the new readings (watermark in `ops`).
+* **DWH:** `fact_sensor_reading` (partitioned by event month: DuckDB, Hive Parquet, Postgres range partitions),
+  `fact_thermal_exposure_hourly` (minutes out of range, degree-minutes, MKT as additive Arrhenius sums),
+  `fact_excursion` + bridge to lots, `fact_batch_integrity`, new `dim_device` / `dim_vehicle`, and the conformed
+  dimensions shared with Phases 1-2. Reconciliation (10 checks) runs before the watermark moves.
+* **Airflow:** `tcp_03_telemetry_microbatch`, `tcp_04_query_layer` (4-tier benchmark), `tcp_06_bi_refresh` (serving
+  schema `tcp_bi` + Superset). `sdi_99_refresh_cycle` refreshes all three marts.
+* **Dashboards:** Grafana **TCP · 6 · Phase 3 Telemetry & Cold Chain** (data engineering) and 3 Superset dashboards:
+  TCP-1 excursion heatmaps, TCP-2 carrier OTIF & freight cost, TCP-3 batch traceability.
+* **Our run:** 293,425 readings (BASE) → 302,644 (R1, 9,219 streamed in 37 micro-batches) → 310,705 (R2); 1,156
+  excursions, 594 batches traced (164 to quarantine); 5 mis-configured loggers caught (506 breaches their own alarms
+  missed); 45 Superset charts with 0 errors after every refresh; reconciliation 10/10 (DWH) and 7/7 (BI).
+
 ## Results of our run (BASE + R1 + R2) — Project.Phase.1
 
 Clean run on the Docker stack (`docker compose down -v` + reset, then `sdi_99_refresh_cycle` BASE → R1 → R2):
@@ -174,13 +196,14 @@ every DAG run succeeded, including the watcher-triggered and scheduled ones, wit
 Project.Phase.1/     Milestone 1 deliverables: Phase.1.Report.pdf, SDI.Excel.xlsx, Oversampling.Report.pdf, figures/
 Project.Phase.1.BI/  Milestone 2 deliverables: Phase.1.BI.Report.pdf, SDI.Excel.BI.xlsx, screenshots/{BASE,R1,R2}, figures/
 Project.Phase.2/     Phase 2 deliverables: Phase.2.Report.pdf, Phase.2.DWH.Excel.xlsx, Phase.2.BI.Excel.xlsx, screenshots/, figures/
+Project.Phase.3/     Phase 3 deliverables: Phase.3.Report.pdf, Phase.3.DWH.Excel.xlsx, Phase.3.BI.Excel.xlsx, screenshots/{BASE,R1,R2}, figures/
 group_members.csv    group members (read by the report / Excel builders)
 dags/                Airflow DAGs (one per layer + BI refresh + orchestrator) and shared defaults/callbacks
 sdi/                 Python package: config, sources registry, generator, ingestion, warehouse, query, monitoring, bi
 bi/superset/         Superset config (mounted into the superset containers)
 sql/postgres         ops / rejects schemas + generated staging DDL
 sql/duckdb           star schema DDL (dims, facts, role-playing views)
-grafana/             provisioning (datasource, dashboard provider) + 6 dashboard JSON files (00-04 Phase 1, 05 Phase 2)
+grafana/             provisioning (datasource, dashboard provider) + 7 dashboard JSON files (00-04 Phase 1, 05 Phase 2, 06 Phase 3)
 scripts/             reset, run cycle, build dashboards / figures / Excel files / reports / BI screenshots
 data/                source/ (you add), landing/, archive/, stream_queue/, generated/, mart/ (all git-ignored)
 ```

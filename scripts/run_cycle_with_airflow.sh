@@ -21,9 +21,15 @@ run sdi_01_batch_ingestion
 [ "$TAG" = "BASE" ] || run sdi_02_stream_ingestion
 run sdi_03_transform
 run inv_03_inventory_transform                                 # Phase 2 mart
+echo ">>> tcp_03_telemetry_microbatch ($TAG, drain)"               # Phase 3 mart: drain the IoT sensor stream
+$AF dags test tcp_03_telemetry_microbatch -c "{\"refresh_tag\": \"$TAG\", \"drain\": true}" \
+    > "$ROOT/data/work/airflow_${TAG}_tcp_03_telemetry_microbatch.log" 2>&1 \
+  || { echo "    FAILED - see data/work/airflow_${TAG}_tcp_03_telemetry_microbatch.log"; tail -30 "$ROOT/data/work/airflow_${TAG}_tcp_03_telemetry_microbatch.log"; exit 1; }
 run sdi_04_query_layer
 run inv_04_query_layer
+run tcp_04_query_layer
 run sdi_05_storage_metrics
 run sdi_06_bi_refresh
 run inv_06_bi_refresh
+run tcp_06_bi_refresh
 echo "cycle $TAG complete"

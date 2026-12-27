@@ -405,7 +405,7 @@ def overview_dashboard():
               "e-commerce and hospital ERP systems, so hospital forecasts under-shoot consumption and demand is lost "
               "between request and receipt. This pipeline unifies the three demand streams into the **Sales & Demand "
               "Intelligence (SDI) mart**. Dashboards: [Batch](/d/sdi-batch-ingestion) · [Streaming](/d/sdi-stream-ingestion) · "
-              "[Storage](/d/sdi-storage) · [Query layer](/d/sdi-query-layer) · [Phase 2 inventory](/d/ier-inventory-de)", 0, 0, 24, 4)]
+              "[Storage](/d/sdi-storage) · [Query layer](/d/sdi-query-layer) · [Phase 2 inventory](/d/ier-inventory-de) · [Phase 3 telemetry](/d/tcp-telemetry-de)", 0, 0, 24, 4)]
     y = 4
     p += [table("Refresh cycles at a glance",
                 """WITH g AS (SELECT refresh_tag, sum(rows_generated) gen, sum(dirty_rows) dirty FROM ops.generator_log GROUP BY 1),
@@ -527,10 +527,100 @@ def inventory_dashboard():
     return d
 
 
+# ============================================================================================ 6. PHASE 3 - TCP MART
+def telemetry_dashboard():
+    _id[0] = 0
+    IOT = "session_id LIKE 'S-IOT-%'"
+    p = [text("### Phase 3 — Traceability & Cold Chain Performance (TCP) mart: data-engineering view\n"
+              "IoT history arrives by batch at BASE; every refresh's sensor logs are **streamed by "
+              "`tcp_03_telemetry_microbatch` every 2 minutes** (micro-batches of 250 events, up to 4,000 per run) → staging → "
+              "**dynamic range validation** (limits of the medicine on the shipment / the zone's storage condition) → "
+              "readings fact (monthly partitions) → **hourly thermal-exposure table** → excursions + alerts → batch "
+              "integrity → `tcp_06_bi_refresh` (Postgres `tcp_bi`, Superset). "
+              "[Streaming](/d/sdi-stream-ingestion) · [Storage](/d/sdi-storage) · [Phase 2](/d/ier-inventory-de)",
+              0, 0, 24, 3)]
+    y = 3
+    p += [stat("Readings streamed by micro-batch", f"SELECT coalesce(sum(events_ingested),0) FROM ops.iot_microbatch_log WHERE {REFRESH_FILTER}",
+               0, y, 4, color="green"),
+          stat("Micro-batch DAG runs", f"SELECT count(*) FROM ops.iot_microbatch_log WHERE events_sent > 0 AND {REFRESH_FILTER}",
+               4, y, 4, color="blue"),
+          stat("Stream throughput (events/s)", f"SELECT avg(events_per_sec) FROM ops.iot_microbatch_log WHERE events_sent > 0 AND {REFRESH_FILTER}",
+               8, y, 4, decimals=0, color="purple"),
+          stat("IoT end-to-end latency (ms)", f"""SELECT sum(latency_sum_ms)/nullif(sum(events_ingested),0) FROM ops.stream_metrics
+               WHERE {IOT}""", 12, y, 4, unit="ms", decimals=1, color="orange"),
+          stat("Validation agreement with source flags", f"""SELECT 100.0*sum(breach_agreement)/nullif(sum(readings),0)
+               FROM ops.tcp_validation_log WHERE {REFRESH_FILTER}""", 16, y, 4, unit="percent", decimals=2,
+               thresholds=[{"color": "red", "value": None}, {"color": "green", "value": 99}]),
+          stat("TCP reconciliation", f"""SELECT CASE WHEN bool_and(status='SUCCESS') THEN 'PASS' ELSE 'FAIL' END FROM ops.transform_log
+               WHERE step='tcp_reconcile' AND {REFRESH_FILTER}""", 20, y, 4, color="green")]
+    y += 4
+    p += [barchart("Events per micro-batch run (sensor stream)",
+                   f"""SELECT to_char(finished_at, 'MM-DD HH24:MI:SS') AS run, events_ingested AS "ingested",
+                              events_malformed AS "malformed" FROM ops.iot_microbatch_log WHERE events_sent > 0
+                       AND {REFRESH_FILTER} ORDER BY finished_at""", 0, y, 12, 9, desc="One bar per DAG run (every 2 minutes in the scheduler)"),
+          table("Micro-batch runs (latest first)",
+                f"""SELECT finished_at, refresh_tag, offset_from, offset_to, events_sent, events_ingested, events_malformed,
+                           microbatches, remaining_events, seconds, events_per_sec FROM ops.iot_microbatch_log
+                    WHERE events_sent > 0 AND {REFRESH_FILTER} ORDER BY finished_at DESC""", 12, y, 12, 9)]
+    y += 9
+    p += [barchart("Dynamic range validation per run",
+                   f"""SELECT refresh_tag || ' ' || to_char(logged_at, 'HH24:MI:SS') AS run, dyn_temp_breaches AS "temperature breaches",
+                              dyn_humidity_breaches AS "humidity breaches", shock_events AS "shock events",
+                              invalid_readings AS "invalid / suspect" FROM ops.tcp_validation_log WHERE {REFRESH_FILTER}
+                       ORDER BY logged_at""", 0, y, 12, 9, log=True),
+          barchart("Transform step durations (tcp_03, s)",
+                   f"""SELECT step, round(sum(duration_s)::numeric,2) AS "seconds" FROM ops.transform_log
+                       WHERE step LIKE 'tcp_%' AND {REFRESH_FILTER} GROUP BY 1 ORDER BY 2 DESC""", 12, y, 12, 9,
+                   horizontal=True, unit="s")]
+    y += 9
+    p += [barchart("Sensor readings per partition (event month)",
+                   """SELECT partition_month, partition_rows AS "rows" FROM (SELECT DISTINCT ON (partition_month) partition_month,
+                      partition_rows FROM ops.tcp_partition_log ORDER BY partition_month, loaded_at DESC) x ORDER BY 1""",
+                   0, y, 14, 9),
+          table("Alerts raised (Critical / Major excursions, latest first)",
+                f"""SELECT first_alerted_at, refresh_tag, severity, asset_type, excursion_type, location, start_ts_utc,
+                           duration_minutes, max_deviation_c FROM ops.tcp_alerts WHERE {REFRESH_FILTER}
+                    ORDER BY start_ts_utc DESC""", 14, y, 10, 9)]
+    y += 9
+    p += [barchart("Query time by tier (cold-chain questions, ms)",
+                   f"""SELECT query_id,
+                         round(avg(exec_ms) FILTER (WHERE tier='oltp_staging')::numeric,1) AS "Postgres staging",
+                         round(avg(exec_ms) FILTER (WHERE tier='star_schema')::numeric,1) AS "TCP star schema",
+                         round(avg(exec_ms) FILTER (WHERE tier='hourly_aggregate')::numeric,1) AS "Hourly exposure aggregate",
+                         round(avg(exec_ms) FILTER (WHERE tier='lake_parquet_pruned')::numeric,1) AS "Parquet partition-pruned"
+                       FROM ops.query_log WHERE caller='tcp_benchmark' AND {REFRESH_FILTER} GROUP BY 1 ORDER BY 1""",
+                   0, y, 14, 10, unit="ms"),
+          barchart("Superset (Phase 3 dashboards): avg fetch time per chart (ms)",
+                   f"""SELECT left(widget_name, 45) AS widget, round(avg(exec_ms)::numeric,1) AS "avg ms"
+                       FROM ops.query_log WHERE caller='tcp_dashboard' AND status='SUCCESS' AND {REFRESH_FILTER}
+                       GROUP BY widget_name ORDER BY avg(exec_ms) DESC LIMIT 15""", 14, y, 10, 10, horizontal=True, unit="ms")]
+    y += 10
+    p += [table("TCP mart tables (DuckDB) — rows & size",
+                """SELECT table_name, domain AS kind, row_count, size_mb FROM ops.storage_snapshot WHERE layer='mart'
+                   AND snapshot_ts = (SELECT max(snapshot_ts) FROM ops.storage_snapshot)
+                   AND table_name IN ('fact_sensor_reading','fact_thermal_exposure_hourly','fact_excursion','bridge_excursion_lot',
+                     'fact_batch_integrity','dim_device','dim_vehicle','dim_storage_zone') ORDER BY row_count DESC""", 0, y, 12, 8),
+          stat("Phase 3 BI chart fetches", f"SELECT count(*) FROM ops.query_log WHERE caller='tcp_dashboard' AND {REFRESH_FILTER}",
+               12, y, 4, 8, color="green"),
+          stat("Hourly aggregate speed-up vs staging", f"""SELECT avg(exec_ms) FILTER (WHERE tier='oltp_staging') /
+               nullif(avg(exec_ms) FILTER (WHERE tier='hourly_aggregate'),0) FROM ops.query_log WHERE caller='tcp_benchmark'
+               AND query_id IN ('TQ1','TQ4') AND {REFRESH_FILTER}""", 16, y, 4, 8, unit="x", decimals=1, color="orange"),
+          stat("Excursions detected", "SELECT count(*) FROM ops.tcp_alerts", 20, y, 4, 8, color="red",
+               desc="Critical / Major excursions that raised an alert")]
+    for q in p:
+        if q.get("title") == "TCP reconciliation":
+            q["options"]["reduceOptions"]["fields"] = "/.*/"
+    d = dashboard("tcp-telemetry-de", "TCP · 6 · Phase 3 Telemetry & Cold Chain (Data Engineering)", p,
+                  "Phase 3 micro-batch streaming, range validation, hourly exposure, excursions, query tiers", time_from="now-7d")
+    d["tags"] = ["tcp", "data-engineering", "phase3"]
+    return d
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for name, d in [("00_overview", overview_dashboard()), ("01_batch_ingestion", batch_dashboard()),
                     ("02_stream_ingestion", stream_dashboard()), ("03_storage", storage_dashboard()),
-                    ("04_query_layer", query_dashboard()), ("05_inventory_phase2", inventory_dashboard())]:
+                    ("04_query_layer", query_dashboard()), ("05_inventory_phase2", inventory_dashboard()),
+                    ("06_telemetry_phase3", telemetry_dashboard())]:
         (OUT / f"{name}.json").write_text(json.dumps(d, indent=2))
         print("wrote", name, len(d["panels"]), "panels")

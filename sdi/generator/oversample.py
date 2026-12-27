@@ -680,12 +680,15 @@ class Generator:
 
 
 def publish(tag: str):
-    """Hand-off to the pipeline: batch files -> landing/ (file-watcher), sales -> stream_queue/ (streaming API)."""
+    """Hand-off to the pipeline: batch files -> landing/ (file-watcher), sales -> stream_queue/ (streaming API),
+    IoT sensor logs -> stream_queue/iot/ (Phase 3 micro-batch DAG, every 2 minutes)."""
     import shutil
     src = GENERATED_DIR / tag
     moved = []
+    (STREAM_QUEUE_DIR / "iot").mkdir(parents=True, exist_ok=True)
     for f in sorted(src.glob(f"{tag}_*.xlsx")):
-        target_dir = STREAM_QUEUE_DIR if "05_pharmacy_sales_data" in f.name else LANDING_DIR
+        target_dir = STREAM_QUEUE_DIR if "05_pharmacy_sales_data" in f.name else \
+            STREAM_QUEUE_DIR / "iot" if "07_iot_streaming_data" in f.name else LANDING_DIR
         target = target_dir / f.name
         shutil.copy2(f, target.with_suffix(".tmp"))
         target.with_suffix(".tmp").rename(target)   # atomic rename so the watcher never sees a half-written file
